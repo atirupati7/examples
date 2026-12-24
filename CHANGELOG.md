@@ -9,8 +9,11 @@ All notable changes to this project are recorded here. The format follows
 ### Fixed
 
 - `log-audit`: nginx lines with a `"-"` request are parsed, not counted as malformed (#11).
+- `publisher-site`: check-txt.mjs accepts a URL or any-case host and checks the right record name (#12).
 
 ### Added
+
+- `log-audit`: `--registry FILE` audits against a local copy of crawlers.json (#10).
 
 - `publisher-site`: a static publisher site set up for the CrawlClick edge, with a TXT-record check
   and a script that reproduces the console's integration check.

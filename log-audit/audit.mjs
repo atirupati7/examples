@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { checkIp, loadRanges, loadRegistry } from '@crawlclick/sdk';
+import { checkIp, loadRanges, loadRegistry, parseRegistry } from '@crawlclick/sdk';
 
 /**
  * Parse one nginx/Apache combined log line. The remote address is the first field;
@@ -14,8 +14,8 @@ export function parseCombinedLine(line) {
   return { ip: match[1], timestamp: match[2], method: match[3] ?? null, path: match[4] ?? null, userAgent: match[5].replaceAll('\\"', '"').replaceAll('\\\\', '\\') };
 }
 
-export async function auditLines(lines, { fetch: fetchImpl = globalThis.fetch, onError } = {}) {
-  const registry = await loadRegistry({ fetch: fetchImpl });
+export async function auditLines(lines, { fetch: fetchImpl = globalThis.fetch, onError, registry: providedRegistry } = {}) {
+  const registry = providedRegistry ?? await loadRegistry({ fetch: fetchImpl });
   const ranges = await loadRanges(registry, { fetch: fetchImpl, onError });
   const agents = new Map();
   let malformed = 0;
@@ -60,15 +60,28 @@ function renderTable(report) {
 }
 
 async function main(argv) {
-  const args = argv.filter((arg) => arg !== '--json');
-  const json = argv.includes('--json');
-  if (args.length !== 1 || args[0] === '--help' || args[0] === '-h') {
-    console.error('Usage: node audit.mjs <access.log|-> [--json]');
-    process.exitCode = args.length === 1 ? 0 : 2;
+  const args = [];
+  let json = false;
+  let registryFile;
+  let invalid = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--json') json = true;
+    else if (arg === '--registry') {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) { invalid = true; break; }
+      registryFile = value;
+    } else args.push(arg);
+  }
+  if (invalid || args.length !== 1 || args[0] === '--help' || args[0] === '-h') {
+    console.error('Usage: node audit.mjs <access.log|-> [--json] [--registry FILE]');
+    process.exitCode = !invalid && args.length === 1 && ['--help', '-h'].includes(args[0]) ? 0 : 2;
     return;
   }
   try {
+    const registry = registryFile === undefined ? undefined : parseRegistry(JSON.parse(readFileSync(registryFile, 'utf8')));
     const report = await auditFile(args[0], {
+      registry,
       onError: (url, error) => console.error(`range refresh ${url}: ${error.message}`),
     });
     console.log(json ? JSON.stringify(report, null, 2) : renderTable(report));

@@ -1,9 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { createSite } from '../server.mjs';
 import { integrationCheck, validPath, CRAWLER_UA } from '../scripts/integration-check.mjs';
-import { checkTxt, expectedValue, unquote } from '../scripts/check-txt.mjs';
+import { checkTxt, expectedValue, unquote, normaliseHost, recordName } from '../scripts/check-txt.mjs';
 
 let server;
 let base;
@@ -145,6 +146,51 @@ test('TXT check matches one exact, unquoted answer and ignores the rest', async 
 });
 
 test('TXT helpers', () => {
+  for (const input of ['https://www.fieldnotes.example/', 'WWW.FieldNotes.example', 'www.fieldnotes.example.']) {
+    assert.equal(recordName(normaliseHost(input)), '_crawlclick.www.fieldnotes.example');
+  }
   assert.throws(() => expectedValue('short'));
   assert.equal(unquote('"abc" "def"'), 'abcdef');
+});
+
+
+test('TXT host input accepts URLs and canonicalizes hostnames', async () => {
+  for (const input of [
+    'https://www.fieldnotes.example/',
+    'WWW.FieldNotes.example',
+    'www.fieldnotes.example.',
+    'https://WWW.FieldNotes.example.:8443/articles/a?query=1#section',
+    'www.fieldnotes.example:8443/articles/a',
+  ]) {
+    assert.equal(recordName(normaliseHost(input)), '_crawlclick.www.fieldnotes.example');
+    let asked;
+    const result = await checkTxt({
+      host: input, challenge: 'ab'.repeat(32),
+      fetch: async (url) => { asked = url; return Response.json({}); },
+    });
+    assert.equal(result.name, '_crawlclick.www.fieldnotes.example');
+    assert.equal(new URL(asked).searchParams.get('name'), result.name);
+  }
+});
+
+test('invalid TXT host input fails before contacting the resolver', async () => {
+  for (const host of ['', '   ', 'not a host', 'https://', 'ftp://h.example',
+    'https://user:password@h.example', '-bad.example', 'bad_.example',
+    'a..example', `${'a'.repeat(64)}.example`]) {
+    assert.throws(() => normaliseHost(host), /valid host or HTTP\(S\) URL/);
+    await assert.rejects(checkTxt({
+      host, challenge: 'ab'.repeat(32),
+      fetch: async () => { assert.fail('invalid host must not reach resolver'); },
+    }), /valid host or HTTP\(S\) URL/);
+  }
+});
+
+
+test('TXT CLI reports an invalid host without a traceback or DNS request', () => {
+  const result = spawnSync(process.execPath, [
+    new URL('../scripts/check-txt.mjs', import.meta.url).pathname, 'not a host',
+  ], { encoding: 'utf8', env: { ...process.env, CRAWLCLICK_SITE_CHALLENGE: 'ab'.repeat(32) } });
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, 'check-txt: provide a valid host or HTTP(S) URL\n');
 });
