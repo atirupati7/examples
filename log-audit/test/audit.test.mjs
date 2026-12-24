@@ -53,6 +53,8 @@ test('parses nginx dash requests without inventing a method or path', () => {
   for (const request of ['', 'GET /', 'garbage', '- extra']) {
     assert.equal(parseCombinedLine(`203.0.113.10 - - [15/Dec/2026:10:00:00 +0000] "${request}" 400 0 "-" "-"`), null);
   }
+});
+
 test('an injected registry skips the remote registry download', async () => {
   const calls = [];
   const text = await readFile(fixture, 'utf8');
