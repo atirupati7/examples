@@ -56,6 +56,9 @@ Check it against the same resolver CrawlClick uses before you click Verify:
 CRAWLCLICK_SITE_CHALLENGE=<challenge> npm run check:txt -- www.fieldnotes.example
 ```
 
+You can also pass a full HTTP(S) site URL. The checker lower-cases the host and
+removes its port, path and trailing dot before looking up the TXT record.
+
 A successful verification returns the activation values, including an edge token, **once**. Treat
 the token as a credential: keep it out of source control, screenshots and tickets.
 See [Verify your domain](https://docs.crawlclick.com/publishers/verify-domain/).
