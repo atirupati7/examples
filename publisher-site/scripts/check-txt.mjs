@@ -15,6 +15,31 @@
 export const RESOLVER = 'https://cloudflare-dns.com/dns-query';
 export const PREFIX = 'crawlclick-site-verification=';
 
+/** Accept the site URL copied from a browser or a bare DNS host. */
+export function normaliseHost(input) {
+  const invalid = () => new Error('provide a valid host or HTTP(S) URL');
+  if (typeof input !== 'string' || !input.trim() || /\s/.test(input.trim())) {
+    throw invalid();
+  }
+  const value = input.trim();
+  let url;
+  try {
+    url = new URL(value.includes('://') ? value : `https://${value}`);
+  } catch {
+    throw invalid();
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw invalid();
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (host.length > 253 || !host.split('.').every(
+    (label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
+  )) {
+    throw invalid();
+  }
+  return host;
+}
+
 export function recordName(host) {
   return `_crawlclick.${host}`;
 }
@@ -33,7 +58,7 @@ export function unquote(data) {
 }
 
 export async function checkTxt({ host, challenge, fetch: fetchImpl = fetch }) {
-  const name = recordName(host);
+  const name = recordName(normaliseHost(host));
   const expected = expectedValue(challenge);
   const response = await fetchImpl(`${RESOLVER}?name=${encodeURIComponent(name)}&type=TXT`, {
     headers: { accept: 'application/dns-json' },
@@ -52,8 +77,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error('usage: CRAWLCLICK_SITE_CHALLENGE=<challenge> node scripts/check-txt.mjs <host>');
     process.exit(2);
   }
-  const result = await checkTxt({ host, challenge });
-  console.log(result.matches ? `ok: ${result.name} has the expected value` : `not yet: ${result.name}`);
-  if (!result.matches) console.log(`answers seen: ${JSON.stringify(result.answers)}`);
-  process.exitCode = result.matches ? 0 : 1;
+  try {
+    const result = await checkTxt({ host, challenge });
+    console.log(result.matches ? `ok: ${result.name} has the expected value` : `not yet: ${result.name}`);
+    if (!result.matches) console.log(`answers seen: ${JSON.stringify(result.answers)}`);
+    process.exitCode = result.matches ? 0 : 1;
+  } catch (error) {
+    console.error(`check-txt: ${error.message}`);
+    process.exitCode = 2;
+  }
 }
