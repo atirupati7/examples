@@ -6,6 +6,10 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `log-audit`: nginx lines with a `"-"` request are parsed, not counted as malformed (#11).
+
 ### Added
 
 - `publisher-site`: a static publisher site set up for the CrawlClick edge, with a TXT-record check
