@@ -15,7 +15,13 @@ node audit.mjs /var/log/nginx/access.log
 cat access.log | node audit.mjs -
 # Machine-readable output
 node audit.mjs access.log --json
+# Use a pinned local copy of crawlers.json
+node audit.mjs access.log --registry ./crawlers.json
 ```
+
+The local registry is validated with the SDK before auditing. Vendor IP range files are still
+fetched: if a range download fails (including when offline), a diagnostic is printed and that
+agent's hits are classified as `no-evidence`. A missing or invalid registry file exits with status 1.
 
 The JSON output contains a `summary` (parsed lines, malformed lines and claimed crawler hits)
 and an `agents` array with `agent`, `hits`, `ip_range`, `refuted` and `no-evidence` counts.

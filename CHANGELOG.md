@@ -8,6 +8,8 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `log-audit`: `--registry FILE` audits against a local copy of crawlers.json (#10).
+
 - `publisher-site`: a static publisher site set up for the CrawlClick edge, with a TXT-record check
   and a script that reproduces the console's integration check.
 - `advertiser-landing`: keeps `cc_click` and reports the conversion from the server.
